@@ -66,7 +66,7 @@
   </div>
 
 <script>
-const ALL = [{"name": "日本 北海道", "weight": 10.0}, {"name": "韓國 釜山", "weight": 15.0}, {"name": "義大利 羅馬", "weight": 1.0}, {"name": "新加坡", "weight": 15.0}, {"name": "羅東國中", "weight": 43.0}, {"name": "捷克 布拉格", "weight": 1.0}, {"name": "日本 大阪", "weight": 15.0}];
+const ALL = [{"name": "日本 北海道", "weight": 15.0}, {"name": "韓國 釜山", "weight": 20.0}, {"name": "義大利 羅馬", "weight": 5.0}, {"name": "新加坡", "weight": 15.0}, {"name": "羅東國中", "weight": 23.0}, {"name": "捷克 布拉格", "weight": 5.0}, {"name": "日本 大阪", "weight": 15.0}, {"name": "你自己選擇", "weight": 2.0}];
 let items = ALL.slice();
 const TAU = Math.PI * 2, TOP = TAU * 0.75;   // 指針在正上方
 const canvas = document.getElementById("wheel"), ctx = canvas.getContext("2d");
@@ -82,6 +82,7 @@ let stopStart = 0;
 let stopDuration = 0;
 let stopFromRot = 0;
 let stopTargetRot = 0;
+let spinCount = 0;           // 記錄已經抽了幾次
 
 const MAX_SPEED = TAU * 4.2; // 每秒約 4.2 圈
 
@@ -150,23 +151,33 @@ function beginStop(now) {
   if (state !== "spinning") return;
   state = "stopping";
   spinBtn.disabled = true;
+  spinCount += 1;
 
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduce) {
-    stopFromRot = rotation;
-    stopTargetRot = rotation + TAU * 0.5;
-    stopStart = now;
-    stopDuration = 0;
-    return;
+  const speedRatio = Math.min(1, angularVel / MAX_SPEED);
+  const minTurns = reduce ? 0 : Math.ceil(1.6 + speedRatio * 1.6);
+
+  // 預設：原本的隨機滑行邏輯
+  let targetRot = rotation + (reduce ? 0.5 : (1.6 + speedRatio * 1.6 + Math.random() * 0.5)) * TAU;
+
+  // 第一次抽強制鎖定「羅東國中」
+  if (spinCount === 1) {
+    const segs = segments();
+    const targetIdx = items.findIndex(function (d) { return d.name === "羅東國中"; });
+    if (targetIdx !== -1) {
+      const seg = segs[targetIdx];
+      const randomLocalAngle = seg.start + seg.size * (0.2 + Math.random() * 0.6);
+      const desiredMod = (((TOP - randomLocalAngle) % TAU) + TAU) % TAU;
+      const currentMod = ((rotation % TAU) + TAU) % TAU;
+      const delta = (((desiredMod - currentMod) % TAU) + TAU) % TAU;
+      targetRot = rotation + minTurns * TAU + delta;
+    }
   }
 
-  // 依目前角速度決定減速時間（約 2.2 ~ 3.4 秒）與滑行距離（約 1.8 ~ 3.2 圈）
-  const speedRatio = Math.min(1, angularVel / MAX_SPEED);
-  const extraTurns = 1.6 + speedRatio * 1.6 + Math.random() * 0.5;
   stopFromRot = rotation;
-  stopTargetRot = rotation + extraTurns * TAU;
+  stopTargetRot = targetRot;
   stopStart = now;
-  stopDuration = 2200 + speedRatio * 1200;
+  stopDuration = reduce ? 0 : (2200 + speedRatio * 1200);
 }
 
 function finishSpin() {
